@@ -46,10 +46,10 @@
         <div class="topbar-actions">
           <form id="api-key-form" class="api-key-form">
             <label class="sr-only" for="api-key">API key</label>
-            <input id="api-key" name="api-key" type="password" autocomplete="off" placeholder="API key">
-            <button type="submit">Save</button>
+            <input id="api-key" name="api-key" type="password" autocomplete="off" placeholder="Enter API key">
+            <button type="submit">Save key</button>
           </form>
-          <p id="auth-status" class="auth-status" hidden></p>
+          <p id="auth-status" class="auth-status" role="status" aria-live="polite" hidden></p>
           <button class="icon-button" id="refresh-button" type="button" title="Refresh dashboard" aria-label="Refresh dashboard">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
           </button>
@@ -72,6 +72,74 @@
               <span id="sync-status" class="muted">Connecting to local services...</span>
             </div>
           </div>
+
+          <section class="launch-sequence" aria-labelledby="launch-title">
+            <div class="launch-heading">
+              <div>
+                <p class="eyebrow">First-run checklist</p>
+                <h2 id="launch-title">Launch sequence</h2>
+                <p class="launch-copy">A quick path from local access to your first useful market scan.</p>
+              </div>
+              <span id="launch-progress" class="launch-progress" aria-live="polite">Checking setup</span>
+            </div>
+            <ol class="launch-steps">
+              <li class="launch-step" id="launch-auth" data-state="checking">
+                <span class="launch-number" aria-hidden="true">01</span>
+                <div class="launch-step-copy">
+                  <h3>Verify API access</h3>
+                  <p id="launch-auth-detail">Checking local server access...</p>
+                </div>
+                <div class="launch-meta">
+                  <span class="launch-state" id="launch-auth-state">Checking</span>
+                  <a class="launch-link" id="launch-api-key-link" href="#api-key-form">API key</a>
+                </div>
+              </li>
+              <li class="launch-step" id="launch-collector" data-state="checking">
+                <span class="launch-number" aria-hidden="true">02</span>
+                <div class="launch-step-copy">
+                  <h3>Choose a collector + query</h3>
+                  <p id="launch-collector-detail">Checking collector settings...</p>
+                </div>
+                <div class="launch-meta">
+                  <span class="launch-state" id="launch-collector-state">Checking</span>
+                  <a class="launch-link" href="#collector-controls">Configure</a>
+                </div>
+              </li>
+              <li class="launch-step" id="launch-location" data-state="checking">
+                <span class="launch-number" aria-hidden="true">03</span>
+                <div class="launch-step-copy">
+                  <h3>Refine by location</h3>
+                  <p id="launch-location-detail">Checking search locations...</p>
+                </div>
+                <div class="launch-meta">
+                  <span class="launch-state" id="launch-location-state">Checking</span>
+                  <a class="launch-link" href="#search-location">Add location</a>
+                </div>
+              </li>
+              <li class="launch-step" id="launch-review" data-state="checking">
+                <span class="launch-number" aria-hidden="true">04</span>
+                <div class="launch-step-copy">
+                  <h3>Review the queue</h3>
+                  <p id="launch-review-detail">Checking review queue...</p>
+                </div>
+                <div class="launch-meta">
+                  <span class="launch-state" id="launch-review-state">Checking</span>
+                  <a class="launch-link" href="#queue">Open queue</a>
+                </div>
+              </li>
+              <li class="launch-step" id="launch-analytics" data-state="checking">
+                <span class="launch-number" aria-hidden="true">05</span>
+                <div class="launch-step-copy">
+                  <h3>Refresh analytics snapshot</h3>
+                  <p id="launch-analytics-detail">Checking warehouse snapshot...</p>
+                </div>
+                <div class="launch-meta">
+                  <span class="launch-state" id="launch-analytics-state">Checking</span>
+                  <a class="launch-link" href="#analytics-sync">Sync snapshot</a>
+                </div>
+              </li>
+            </ol>
+          </section>
 
           <div class="stat-grid" aria-labelledby="summary-heading">
             <h2 id="summary-heading" class="sr-only">Market summary</h2>
