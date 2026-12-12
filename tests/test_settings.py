@@ -133,8 +133,8 @@ def test_collector_configuration_rejects_invalid_limits() -> None:
         CollectorConfig(pagination_limit=0)
 
 
-def test_scheduler_autostart_defaults_to_true() -> None:
-    assert Settings(scheduler_autostart=True).scheduler_autostart is True
+def test_scheduler_autostart_defaults_to_false() -> None:
+    assert Settings().scheduler_autostart is False
 
 
 def test_collector_config_obey_robots_defaults_to_true() -> None:
