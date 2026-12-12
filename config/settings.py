@@ -80,7 +80,7 @@ class Settings(BaseSettings):
         default=15, ge=1, description="How often searches should run, in minutes."
     )
     scheduler_autostart: bool = Field(
-        default=True,
+        default=False,
         description="Start the API scheduler during FastAPI lifespan startup.",
     )
     max_concurrent_collectors: int = Field(

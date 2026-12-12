@@ -67,7 +67,12 @@ def test_dashboard_has_accessible_review_semantics(client: TestClient):
     assert '<th scope="col">Listing</th>' in dashboard
     assert 'aria-modal="true"' in dashboard
     assert 'aria-describedby="drawer-description"' in dashboard
-    assert dashboard.count('aria-live="polite"') == 1
+    assert (
+        'id="operations-status" class="operations-status" '
+        'role="status" aria-live="polite"' in dashboard
+    )
+    assert 'id="search-list" class="search-list" aria-live="polite"' in dashboard
+    assert 'id="announcements" class="sr-only" role="status" aria-live="polite"' in dashboard
 
 
 def test_dashboard_includes_collector_and_search_management(client: TestClient):
