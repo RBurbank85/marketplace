@@ -108,6 +108,28 @@ class Settings(BaseSettings):
         ge=0.0,
         description="Minimum expected profit in dollars required for a listing to be considered.",
     )
+    marketplace_fee_rate: float = Field(
+        default=0.13,
+        ge=0.0,
+        le=1.0,
+        description="Marketplace fee rate applied to the discounted resale value.",
+    )
+    estimated_shipping_cost: float = Field(
+        default=0.0,
+        ge=0.0,
+        description="Default estimated resale shipping cost.",
+    )
+    estimated_repair_cost: float = Field(
+        default=0.0,
+        ge=0.0,
+        description="Default estimated repair cost.",
+    )
+    resale_discount_rate: float = Field(
+        default=0.15,
+        ge=0.0,
+        le=1.0,
+        description="Discount from median sold value used for the expected resale price.",
+    )
     notifications_enabled: bool = Field(
         default=False, description="Allow the configured workflow to deliver notifications."
     )

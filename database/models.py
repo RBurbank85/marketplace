@@ -189,6 +189,11 @@ class Purchase(BaseTimestampModel, table=True):
         index=True,
     )
     notes: Optional[str] = Field(default=None)
+    resale_price: Optional[float] = Field(default=None, ge=0)
+    resale_fees: float = Field(default=0, ge=0)
+    resale_shipping_cost: float = Field(default=0, ge=0)
+    resale_repair_cost: float = Field(default=0, ge=0)
+    sold_at: Optional[datetime] = Field(default=None, index=True)
     listing_id: Optional[UUID] = Field(
         default=None, foreign_key="listings.id", unique=True, index=True
     )

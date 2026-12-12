@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Sequence
 from datetime import datetime
+from pathlib import Path
 from typing import Optional, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -43,6 +45,34 @@ class InMemoryPricingProvider:
     name = "in_memory"
 
     def __init__(self, products: Iterable[ComparableProduct]) -> None:
+        self._products = tuple(products)
+
+    def find_comparables(self, listing: ParsedListing) -> Sequence[ComparableProduct]:
+        return self._products
+
+
+class FixturePricingProvider:
+    """Load authorized comparable-sale fixtures for offline and integration tests."""
+
+    name = "fixture"
+
+    def __init__(self, fixture_path: str | Path, *, source: str | None = None) -> None:
+        path = Path(fixture_path)
+        if not path.is_file():
+            raise FileNotFoundError(f"Pricing fixture not found: {fixture_path}")
+
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, list):
+            raise ValueError("Pricing fixtures must contain a JSON array")
+
+        products: list[ComparableProduct] = []
+        for index, item in enumerate(payload):
+            if not isinstance(item, dict):
+                raise ValueError(f"Pricing fixture item {index} must be an object")
+            data = dict(item)
+            if source and not data.get("source"):
+                data["source"] = source
+            products.append(ComparableProduct.model_validate(data))
         self._products = tuple(products)
 
     def find_comparables(self, listing: ParsedListing) -> Sequence[ComparableProduct]:

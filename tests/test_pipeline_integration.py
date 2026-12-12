@@ -76,7 +76,7 @@ async def test_valid_listing_is_persisted_queued_and_idempotent(tmp_path) -> Non
     assert len(OpportunityRepository(database_url=database_url).list()) == 1
     assert len(QueueRepository(database_url=database_url).list()) == 1
     assert first.data.enriched_data["valuation_available"] is True
-    assert first.data.opportunity_results["expected_profit"] == pytest.approx(100.01)
+    assert first.data.opportunity_results["expected_profit"] == pytest.approx(-4.19)
 
 
 @pytest.mark.asyncio

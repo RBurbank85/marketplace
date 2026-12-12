@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 
+from datetime import datetime, timezone
+
 from database.database import initialize_database
 from database.models import (
     Listing,
@@ -218,6 +220,34 @@ def test_purchase_repository_persists_purchase_record(tmp_path) -> None:
     assert fetched is not None
     assert fetched.price_paid == 299.99
     assert fetched.notes == "Bought it"
+
+
+def test_purchase_repository_records_resale_outcome(tmp_path) -> None:
+    db_path = tmp_path / "resale-outcomes.db"
+    initialize_database(str(db_path))
+
+    listing = _create_listing_record(str(db_path))
+    repo = PurchaseRepository(database_url=str(db_path))
+    repo.create(
+        Purchase(price_paid=250, notes="Bought it", listing_id=listing.id)
+    )
+    sold_at = datetime(2026, 12, 12, tzinfo=timezone.utc)
+
+    updated = repo.record_resale(
+        listing.id,
+        resale_price=400,
+        resale_fees=52,
+        resale_shipping_cost=12,
+        resale_repair_cost=20,
+        sold_at=sold_at,
+    )
+
+    assert updated.resale_price == 400
+    assert updated.resale_fees == 52
+    assert updated.resale_shipping_cost == 12
+    assert updated.resale_repair_cost == 20
+    assert updated.sold_at is not None
+    assert updated.sold_at.replace(tzinfo=timezone.utc) == sold_at
 
 
 def test_opportunity_repository_tracks_opportunities(tmp_path) -> None:

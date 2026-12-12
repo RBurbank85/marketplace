@@ -1,7 +1,9 @@
 import pytest
+from pathlib import Path
 
 from analysis.valuation import (
     ComparableProduct,
+    FixturePricingProvider,
     InMemoryPricingProvider,
     ValuationEngine,
     estimate_value,
@@ -113,3 +115,14 @@ def test_confidence_rewards_better_samples_and_is_bounded() -> None:
     )
 
     assert 0 <= weak < strong <= 1
+
+
+def test_fixture_pricing_provider_loads_authorized_comparable_sales() -> None:
+    fixture = Path(__file__).parent / "fixtures" / "valuation_comparables.json"
+
+    result = ValuationEngine(
+        [FixturePricingProvider(fixture, source="fallback-source")]
+    ).value({"title": "Apple iPhone 13 Pro", "price": 300})
+
+    assert result.estimated_market_value == 512.5
+    assert result.estimated_resale_value == 435.62

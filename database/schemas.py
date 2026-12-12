@@ -167,6 +167,11 @@ class QueueRead(QueueBase):
 class PurchaseBase(BaseModel):
     price_paid: float
     notes: Optional[str] = None
+    resale_price: Optional[float] = None
+    resale_fees: float = Field(default=0, ge=0)
+    resale_shipping_cost: float = Field(default=0, ge=0)
+    resale_repair_cost: float = Field(default=0, ge=0)
+    sold_at: Optional[datetime] = None
 
 
 class PurchaseCreate(PurchaseBase):
