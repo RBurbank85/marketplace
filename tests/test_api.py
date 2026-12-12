@@ -86,6 +86,31 @@ def test_dashboard_includes_collector_and_search_management(client: TestClient):
     assert 'getJson("/searches/")' in script
 
 
+def test_dashboard_first_run_sequence_uses_live_data_without_exposing_api_key(
+    client: TestClient,
+):
+    dashboard = client.get("/dashboard").text
+    script = client.get("/dashboard/assets/dashboard.js").text
+
+    assert 'aria-labelledby="launch-title"' in dashboard
+    for step in ("auth", "collector", "location", "review", "analytics"):
+        assert f'id="launch-{step}"' in dashboard
+    assert 'href="#collector-controls"' in dashboard
+    assert 'href="#search-location"' in dashboard
+    assert 'href="#queue"' in dashboard
+    assert 'href="#analytics-sync"' in dashboard
+    assert (
+        '<input id="api-key" name="api-key" type="password" autocomplete="off" '
+        'placeholder="Enter API key">' in dashboard
+    )
+    assert 'apiKeyInput.value = window.localStorage.getItem("maie-api-key")' not in script
+    assert 'headers["X-API-Key"] = apiKey' in script
+    assert 'split(apiKey).join("[redacted]")' in script
+    assert 'result.reason?.code === "analytics_snapshot_required"' in script
+    assert "keyAction.hidden = authNotConfigured || authDisabled;" in script
+    assert 'keyAction.textContent = authFailure ? "Enter key" : "Change key";' in script
+
+
 def test_public_dashboard_paths_do_not_require_an_api_key(client: TestClient):
     client.headers.pop("X-API-Key")
 

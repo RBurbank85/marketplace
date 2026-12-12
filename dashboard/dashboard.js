@@ -87,11 +87,16 @@ const baseChartOptions = () => ({
 
 /* ===== API Key ===== */
 const apiKeyInput = $("#api-key");
-apiKeyInput.value = window.localStorage.getItem("maie-api-key") || "";
 $("#api-key-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  window.localStorage.setItem("maie-api-key", apiKeyInput.value.trim());
-  setAuthStatus("");
+  const apiKey = apiKeyInput.value.trim();
+  apiKeyInput.value = "";
+  if (!apiKey) {
+    setAuthStatus("Enter a key to replace the saved browser key.");
+    return;
+  }
+  window.localStorage.setItem("maie-api-key", apiKey);
+  setAuthStatus("Key saved in this browser. Verifying access...");
   loadDashboard();
 });
 
@@ -116,13 +121,20 @@ async function getJson(path, options = {}) {
   if (!response.ok) {
     let payload = {};
     try { payload = await response.json(); } catch (_error) {}
-    const error = new Error(payload.detail?.message || `Request failed with status ${response.status}`);
+    const detail = payload.detail;
+    const message = (typeof detail === "string" ? detail : detail?.message) || `Request failed with status ${response.status}`;
+    const error = new Error(redactApiKey(message));
     error.status = response.status;
-    error.code = payload.detail?.code;
+    error.code = typeof detail === "object" ? detail?.code : null;
     error.kind = [401, 403].includes(response.status) ? "auth" : response.status >= 500 ? "server" : "request";
     throw error;
   }
   return response.status === 204 ? null : response.json();
+}
+
+function redactApiKey(message) {
+  const apiKey = window.localStorage.getItem("maie-api-key");
+  return apiKey ? String(message).split(apiKey).join("[redacted]") : String(message);
 }
 
 /* ===== Render helpers ===== */
@@ -625,11 +637,14 @@ function renderSellersChart(rows) {
   });
 }
 
-function renderCategories(rows) {
+function renderCategories(rows, snapshotAvailable = false) {
   const target = $("#category-grid");
   target.replaceChildren();
-  $("#analytics-status").textContent = rows.length ? "DuckDB snapshot connected" : "No warehouse snapshot available";
-  if (!rows.length) { target.append(text("div", "Sync the analytics warehouse to unlock category comparisons.", "empty-card")); return; }
+  $("#analytics-status").textContent = snapshotAvailable ? "DuckDB snapshot connected" : "No warehouse snapshot available";
+  if (!rows.length) {
+    target.append(text("div", snapshotAvailable ? "Snapshot synced; no category data is available yet." : "Sync analytics to unlock category comparisons.", "empty-card"));
+    return;
+  }
   rows.slice(0, 3).forEach((row) => {
     const card = document.createElement("article");
     card.className = "category-card";
@@ -875,6 +890,122 @@ document.querySelectorAll("[data-scheduler-action]").forEach((button) =>
 $("#analytics-sync").addEventListener("click", syncAnalytics);
 $("#load-more-metrics").addEventListener("click", loadMoreMetrics);
 
+/* ===== First-run launch sequence ===== */
+function setLaunchStep(name, status, label, detail) {
+  const step = $(`#launch-${name}`);
+  step.dataset.state = status;
+  $(`#launch-${name}-state`).textContent = label;
+  $(`#launch-${name}-detail`).textContent = detail;
+}
+
+function updateLaunchSequence({
+  authFailure, authNotConfigured, configResult, collectorsResult, schedulerResult,
+  searchesResult, queueResult, listingsResult, analyticsResults,
+}) {
+  const authDisabled = configResult.status === "fulfilled" && configResult.value.api_auth_enabled === false;
+  const keyAction = $("#launch-api-key-link");
+  keyAction.hidden = authNotConfigured || authDisabled;
+  keyAction.textContent = authFailure ? "Enter key" : "Change key";
+
+  if (configResult.status === "fulfilled") {
+    if (configResult.value.api_auth_enabled === false) {
+      setLaunchStep("auth", "ready", "No key required", "This server allows dashboard access without an API key.");
+    } else {
+      setLaunchStep("auth", "ready", "Access verified", "Protected API access is working; any saved key stays hidden in this browser.");
+    }
+  } else if (authFailure) {
+    const rejected = authFailure.reason.status === 403;
+    setLaunchStep(
+      "auth",
+      "attention",
+      rejected ? "Key rejected" : "Key required",
+      rejected
+        ? "Enter the API key configured for this local server. The saved value is never shown."
+        : "This server requires a key. Enter the key configured for the local server above.",
+    );
+  } else if (authNotConfigured) {
+    setLaunchStep("auth", "attention", "Server key missing", "Authentication is enabled, but this server has no API key configured. Set it on the server, then refresh.");
+  } else {
+    setLaunchStep("auth", "unavailable", "Unavailable", "Cannot verify API access because the local API did not respond.");
+  }
+
+  if (collectorsResult.status !== "fulfilled" || configResult.status !== "fulfilled") {
+    setLaunchStep("collector", "unavailable", "Unavailable", "Collector or configuration data could not be read.");
+  } else {
+    const collectors = collectorsResult.value || [];
+    const config = configResult.value;
+    const activeCollectors = schedulerResult.status === "fulfilled" && Array.isArray(schedulerResult.value.enabled_collectors)
+      ? schedulerResult.value.enabled_collectors
+      : config.enabled_collectors || [];
+    const enabled = new Set(activeCollectors.map((name) => String(name).toLowerCase()));
+    const ready = collectors.some((collector) => {
+      const key = String(collector.name || "").toLowerCase();
+      const settings = config.collector_configs?.[key] || config.collector_configs?.[collector.name] || {};
+      return enabled.has(key) && Array.isArray(settings.queries) && settings.queries.some((query) => String(query).trim());
+    });
+    if (ready) {
+      setLaunchStep("collector", "ready", "Configured", "At least one enabled collector has an active query.");
+    } else if (!collectors.length) {
+      setLaunchStep("collector", "attention", "No collectors", "No collector plugins are available in this server configuration.");
+    } else {
+      setLaunchStep("collector", "attention", "Setup needed", "Enable a collector and add at least one active query before running a scan.");
+    }
+  }
+
+  const hasCollectorLocation = configResult.status === "fulfilled" && Object.values(configResult.value.collector_configs || {})
+      .some((config) => Array.isArray(config.locations) && config.locations.some((location) => String(location).trim()));
+  const hasSearchLocation = searchesResult.status === "fulfilled" && searchesResult.value.some((search) => String(search.location || "").trim());
+  if (hasCollectorLocation || hasSearchLocation) {
+    setLaunchStep("location", "ready", "Added", "A search location is saved; add or adjust one to narrow results.");
+  } else if (configResult.status === "fulfilled" && searchesResult.status === "fulfilled") {
+    setLaunchStep("location", "optional", "Optional", "No location is set. Add a city or region to refine results; some sources do not need one.");
+  } else {
+    setLaunchStep("location", "unavailable", "Unavailable", "Location settings could not be fully checked.");
+  }
+
+  if (queueResult.status === "fulfilled" && (queueResult.value.items || []).length) {
+    setLaunchStep("review", "ready", "Ready to review", "Opportunities are waiting in the manual review queue.");
+  } else if (queueResult.status === "fulfilled" && listingsResult.status === "fulfilled") {
+    const total = listingsResult.value.pagination?.total ?? (listingsResult.value.items || []).length;
+    setLaunchStep(
+      "review",
+      total === 0 ? "attention" : "ready",
+      total === 0 ? "Waiting for collection" : "Queue clear",
+      total === 0 ? "The queue is empty until a collector stores the first listings." : "No opportunities are waiting for review right now.",
+    );
+  } else {
+    setLaunchStep("review", "unavailable", "Unavailable", "Review queue status could not be confirmed.");
+  }
+
+  const analyticsAvailable = analyticsResults.some((result) => result.status === "fulfilled");
+  const snapshotMissing = analyticsResults.some((result) =>
+    result.status === "rejected" && result.reason?.code === "analytics_snapshot_required"
+  );
+  if (analyticsAvailable) {
+    const partial = analyticsResults.some((result) => result.status === "rejected");
+    setLaunchStep(
+      "analytics",
+      partial ? "attention" : "ready",
+      partial ? "Partial data" : "Snapshot ready",
+      partial ? "The snapshot responds, but some analytics are unavailable." : "The warehouse snapshot is available to power the charts.",
+    );
+  } else if (snapshotMissing) {
+    setLaunchStep("analytics", "attention", "Sync needed", "No analytics snapshot is available yet. Sync it to unlock the charts.");
+  } else {
+    setLaunchStep("analytics", "unavailable", "Unavailable", "Snapshot status could not be confirmed from the analytics endpoints.");
+  }
+
+  const steps = [...document.querySelectorAll(".launch-step")];
+  const readyCount = steps.filter((step) => ["ready", "optional"].includes(step.dataset.state)).length;
+  $("#launch-progress").textContent = `${readyCount}/5 checks ready`;
+  $(".launch-sequence").classList.toggle("is-complete", readyCount === steps.length);
+}
+
+$("#launch-api-key-link").addEventListener("click", (event) => {
+  event.preventDefault();
+  apiKeyInput.focus();
+});
+
 /* ===== Sidebar nav ===== */
 document.querySelectorAll(".nav-link").forEach((link) => {
   link.addEventListener("click", (event) => {
@@ -894,6 +1025,11 @@ $("#sidebar-toggle").addEventListener("click", () => {
 async function loadDashboard({ announce = true } = {}) {
   $("#sync-status").textContent = "Refreshing local services...";
   $("#sidebar-sync").textContent = "refreshing";
+  ["auth", "collector", "location", "review", "analytics"].forEach((name) =>
+    setLaunchStep(name, "checking", "Checking", "Checking current setup...")
+  );
+  $("#launch-progress").textContent = "Checking setup";
+  $(".launch-sequence").classList.remove("is-complete");
   const filter = $("#queue-filter").value;
   const queuePath = filter ? `/queue/?status=${encodeURIComponent(filter)}` : "/queue/";
 
@@ -924,13 +1060,31 @@ async function loadDashboard({ announce = true } = {}) {
   ] = results;
 
   const authFailure = results.find((r) => r.status === "rejected" && [401, 403].includes(r.reason?.status));
+  const authNotConfigured = results.find((r) =>
+    r.status === "rejected" && r.reason?.status === 503 && r.reason?.message === "API authentication is not configured"
+  );
   const networkFailure = results.find((r) => r.status === "rejected" && !r.reason?.status);
   const hasPartialFailure = results.some((r) => r.status === "rejected");
+  const analyticsResults = [
+    dropsResult, categoriesResult, flipscoreResult, volumeResult, trendsResult,
+    pricesResult, keywordResult, sellersResult,
+  ];
+  const analyticsAvailable = analyticsResults.some((result) => result.status === "fulfilled");
 
-  setAuthStatus(authFailure ? "Authentication is required. Enter the API key configured for this local server and select Save key." : "");
-  const syncText = authFailure ? "Authentication required" : networkFailure ? "Cannot reach the local API" : hasPartialFailure ? "Some services unavailable" : "All services connected";
+  setAuthStatus(
+    authFailure
+      ? "API key required. Enter the key configured for this server."
+      : authNotConfigured
+        ? "API key is not configured on this server."
+        : "",
+  );
+  const syncText = authFailure ? "Authentication required" : authNotConfigured ? "Server key not configured" : networkFailure ? "Cannot reach the local API" : hasPartialFailure ? "Some services unavailable" : "All services connected";
   $("#sync-status").textContent = syncText;
   $("#sidebar-sync").textContent = hasPartialFailure ? "partial" : "connected";
+  updateLaunchSequence({
+    authFailure, authNotConfigured, configResult, collectorsResult, schedulerResult,
+    searchesResult, queueResult, listingsResult, analyticsResults,
+  });
 
   // Queue
   if (queueResult.status === "fulfilled") {
@@ -975,8 +1129,8 @@ async function loadDashboard({ announce = true } = {}) {
   else renderDrops([]);
 
   // Categories
-  if (categoriesResult.status === "fulfilled") renderCategories(categoriesResult.value);
-  else renderCategories([]);
+  if (categoriesResult.status === "fulfilled") renderCategories(categoriesResult.value, analyticsAvailable);
+  else renderCategories([], analyticsAvailable);
 
   // Collectors + config + searches
   if (collectorsResult.status === "fulfilled") {
