@@ -32,6 +32,7 @@ from core.scheduler_apscheduler import APSchedulerBackend
 from database.database import initialize_database
 from database.repositories import ListingRepository, OpportunityRepository
 from analysis.valuation.comparables import PricingProvider
+from analysis.valuation.profit import ProfitModel
 
 
 class SchedulerService:
@@ -84,7 +85,15 @@ class SchedulerService:
                 NormalizeStage(),
                 ValidateStage(),
                 PersistStage(repository=ListingRepository(database_url=database_url)),
-                ValuateStage(providers=valuation_providers),
+                ValuateStage(
+                    providers=valuation_providers,
+                    profit_model=ProfitModel(
+                        marketplace_fee_rate=self.settings.marketplace_fee_rate,
+                        shipping_cost=self.settings.estimated_shipping_cost,
+                        repair_cost=self.settings.estimated_repair_cost,
+                        resale_discount_rate=self.settings.resale_discount_rate,
+                    ),
+                ),
                 ScoreStage(),
                 OpportunityDetectionStage(),
                 QueueStage(

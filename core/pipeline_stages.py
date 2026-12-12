@@ -18,6 +18,18 @@ from database.schemas import ListingCreate
 logger = logging.getLogger(__name__)
 
 
+def _optional_float(raw: dict[str, Any], key: str) -> float | None:
+    value = raw.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _normalize_price(raw_price: Any) -> Any:
     """Normalize common marketplace price formats without hiding invalid input."""
     if raw_price is None:
@@ -184,10 +196,18 @@ class ValuateStage(BaseStage[ListingPipelineData]):
     """Stage to perform market valuation."""
 
     def __init__(
-        self, name: str | None = None, providers: Sequence[PricingProvider] = ()
+        self,
+        name: str | None = None,
+        providers: Sequence[PricingProvider] = (),
+        profit_model: Any | None = None,
     ) -> None:
         super().__init__(name)
         self.providers = tuple(providers)
+        if profit_model is None:
+            from analysis.valuation import ProfitModel
+
+            profit_model = ProfitModel()
+        self.profit_model = profit_model
 
     async def process(
         self, context: PipelineContext[ListingPipelineData]
@@ -211,6 +231,31 @@ class ValuateStage(BaseStage[ListingPipelineData]):
             "available" if valuation.estimated_market_value is not None else "unavailable"
         )
         context.data.enriched_data["valuation_confidence"] = valuation.confidence
+        if valuation.estimated_market_value is not None:
+            raw_overrides = context.data.raw_data
+            profit = self.profit_model.calculate(
+                market_value=valuation.estimated_market_value,
+                acquisition_cost=float(context.data.listing.price),
+                shipping_cost=_optional_float(raw_overrides, "shipping_cost"),
+                repair_cost=_optional_float(raw_overrides, "repair_cost"),
+                marketplace_fee_rate=_optional_float(
+                    raw_overrides, "marketplace_fee_rate"
+                ),
+                resale_discount_rate=_optional_float(
+                    raw_overrides, "resale_discount_rate"
+                ),
+            )
+            context.data.enriched_data["net_profit"] = profit.net_profit
+            context.data.enriched_data["profit_breakdown"] = {
+                "gross_resale_value": profit.gross_resale_value,
+                "marketplace_fee": profit.marketplace_fee,
+                "shipping_cost": profit.shipping_cost,
+                "repair_cost": profit.repair_cost,
+                "acquisition_cost": profit.acquisition_cost,
+            }
+        else:
+            context.data.enriched_data["net_profit"] = None
+            context.data.enriched_data["profit_breakdown"] = None
         
         return context
 
@@ -316,9 +361,12 @@ class QueueStage(BaseStage[ListingPipelineData]):
             )
             return context
 
-        expected_profit = context.data.enriched_data["market_value"] - (
-            context.data.listing.price if context.data.listing else 0
-        )
+        expected_profit = context.data.enriched_data.get("net_profit")
+        if expected_profit is None:
+            context.metadata["queue_skipped"] = True
+            context.metadata["queue_skip_reason"] = "profit_unavailable"
+            logger.info("Skipping opportunity queue because net profit is unavailable")
+            return context
         
         if (
             (opp_score >= self.opp_threshold or flip_score >= self.score_threshold)

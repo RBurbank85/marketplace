@@ -565,3 +565,28 @@ class PurchaseRepository(DatabaseRepository[Purchase]):
         with self.session() as session:
             statement = select(Purchase).where(Purchase.listing_id == normalized_id)
             return session.exec(statement).one_or_none()
+
+    def record_resale(
+        self,
+        listing_id: UUID | str,
+        *,
+        resale_price: float,
+        resale_fees: float = 0,
+        resale_shipping_cost: float = 0,
+        resale_repair_cost: float = 0,
+        sold_at: datetime | None = None,
+    ) -> Purchase:
+        purchase = self.get_by_listing_id(listing_id)
+        if purchase is None:
+            raise ValueError("Purchase record does not exist for listing")
+        if resale_price < 0:
+            raise ValueError("resale_price cannot be negative")
+        if resale_fees < 0 or resale_shipping_cost < 0 or resale_repair_cost < 0:
+            raise ValueError("Resale costs cannot be negative")
+
+        purchase.resale_price = resale_price
+        purchase.resale_fees = resale_fees
+        purchase.resale_shipping_cost = resale_shipping_cost
+        purchase.resale_repair_cost = resale_repair_cost
+        purchase.sold_at = sold_at or datetime.now(timezone.utc)
+        return self.update(purchase.id, purchase.model_dump(exclude={"id"}))

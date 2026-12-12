@@ -1,0 +1,22 @@
+[
+  {
+    "title": "Apple iPhone 13 Pro 128GB unlocked",
+    "price": 500.0,
+    "brand": "Apple",
+    "model": "iPhone 13 Pro",
+    "category": "electronics",
+    "condition": "excellent",
+    "sold_at": "2026-10-15T18:30:00Z",
+    "source": "authorized-fixture"
+  },
+  {
+    "title": "Apple iPhone 13 Pro 128GB",
+    "price": 525.0,
+    "brand": "Apple",
+    "model": "iPhone 13 Pro",
+    "category": "electronics",
+    "condition": "good",
+    "sold_at": "2026-11-01T12:00:00Z",
+    "source": "authorized-fixture"
+  }
+]
